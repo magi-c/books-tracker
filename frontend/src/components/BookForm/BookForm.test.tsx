@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { findA11yViolations } from '../../test/a11y';
@@ -157,6 +157,68 @@ describe('BookForm', () => {
     );
 
     expect(screen.getByRole('form', { name: 'New book' })).toBeInTheDocument();
+  });
+
+  it('shows "Saving…" and ignores repeat clicks while an async submit is pending', async () => {
+    let finishSaving!: () => void;
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSaving = resolve;
+        }),
+    );
+    const { user } = renderForm({
+      onSubmit,
+      resetOnSubmit: true,
+      initialValues: { title: 'Dune', author: 'Frank Herbert', rating: 5 },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add book' }));
+    expect(screen.getByRole('form')).toHaveAttribute('aria-busy', 'true');
+    await user.click(screen.getByRole('button', { name: 'Saving…' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    await act(async () => finishSaving());
+
+    await waitFor(() => expect(titleInput()).toHaveValue(''));
+    expect(screen.getByRole('button', { name: 'Add book' })).toBeInTheDocument();
+    expect(screen.getByRole('form')).not.toHaveAttribute('aria-busy');
+  });
+
+  it('shows the server error and keeps the entered values when submit fails', async () => {
+    const onSubmit = vi.fn(async () => {
+      throw new Error('The server is down.');
+    });
+    const { user } = renderForm({
+      onSubmit,
+      resetOnSubmit: true,
+      initialValues: { title: 'Dune', author: 'Frank Herbert', rating: 5 },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add book' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server is down.');
+    expect(titleInput()).toHaveValue('Dune');
+    expect(ratingRadio(5)).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Add book' })).toBeInTheDocument();
+  });
+
+  it('removes the server error when the next submit succeeds', async () => {
+    const onSubmit = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('The server is down.'))
+      .mockResolvedValueOnce(undefined);
+    const { user } = renderForm({
+      onSubmit,
+      initialValues: { title: 'Dune', author: 'Frank Herbert', rating: 5 },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add book' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add book' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 
   it('has no detectable accessibility violations, with or without errors', async () => {

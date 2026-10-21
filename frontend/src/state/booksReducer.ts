@@ -1,19 +1,23 @@
 import type { Book } from '../types';
 
 export type BooksAction =
+  | { type: 'loaded'; books: Book[] }
   | { type: 'added'; book: Book }
   | { type: 'updated'; book: Book }
-  | { type: 'removed'; id: string };
+  | { type: 'removed'; id: number };
 
 /**
  * Pure reducer for the list of books.
  *
  * Books that an action doesn't touch keep the same object reference, and an
  * action that changes nothing returns the same array. That is what lets the
- * memoized list and item components skip re-rendering.
+ * memoized item components skip re-rendering.
  */
 export function booksReducer(state: Book[], action: BooksAction): Book[] {
   switch (action.type) {
+    case 'loaded':
+      return action.books;
+
     case 'added':
       return [...state, action.book];
 

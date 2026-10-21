@@ -3,6 +3,12 @@ import { dune, hobbit } from '../test/fixtures';
 import { booksReducer } from './booksReducer';
 
 describe('booksReducer', () => {
+  it('replaces the list with the books loaded from the server', () => {
+    const loaded = [dune, hobbit];
+
+    expect(booksReducer([], { type: 'loaded', books: loaded })).toBe(loaded);
+  });
+
   it('adds a book to the end of the list', () => {
     const state = booksReducer([dune], { type: 'added', book: hobbit });
 
@@ -21,7 +27,7 @@ describe('booksReducer', () => {
     const initial = [dune];
     const state = booksReducer(initial, {
       type: 'updated',
-      book: { ...hobbit, id: 'missing' },
+      book: { ...hobbit, id: 999 },
     });
 
     expect(state).toBe(initial);
@@ -37,7 +43,7 @@ describe('booksReducer', () => {
   it('returns the same state when removing an unknown id', () => {
     const initial = [dune];
 
-    expect(booksReducer(initial, { type: 'removed', id: 'missing' })).toBe(initial);
+    expect(booksReducer(initial, { type: 'removed', id: 999 })).toBe(initial);
   });
 
   it('does not mutate the previous state', () => {

@@ -1,32 +1,29 @@
-import { memo, useEffect, useId, useRef, useState } from "react";
-import type { Book, BookDraft } from "../types";
-import { BookForm } from "./BookForm";
-import { RatingStars } from "./RatingStars";
+import { memo, useEffect, useId, useRef, useState } from 'react';
+import { getErrorMessage } from '../api/books';
+import type { Book, BookDraft } from '../types';
+import { BookForm } from './BookForm';
+import { RatingStars } from './RatingStars';
 
 export interface BookItemProps {
   book: Book;
-  onUpdate: (book: Book) => void;
-  onRemove: (book: Book) => void;
+  /** Resolves once the server has saved the book; rejects with a readable error. */
+  onUpdate: (book: Book) => Promise<void>;
+  /** Resolves once the server has deleted the book; rejects with a readable error. */
+  onRemove: (book: Book) => Promise<void>;
 }
 
 function isUnchanged(book: Book, draft: BookDraft) {
-  return (
-    book.title === draft.title &&
-    book.author === draft.author &&
-    book.rating === draft.rating
-  );
+  return book.title === draft.title && book.author === draft.author && book.rating === draft.rating;
 }
 
 /**
  * One book in the list. Memoized, so it re-renders only when its own book
- * object changes; whether it is being edited is local state.
+ * object changes; editing and removing state is local.
  */
-export const BookItem = memo(function BookItem({
-  book,
-  onUpdate,
-  onRemove,
-}: BookItemProps) {
+export const BookItem = memo(function BookItem({ book, onUpdate, onRemove }: BookItemProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const titleId = useId();
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
@@ -44,19 +41,34 @@ export const BookItem = memo(function BookItem({
   // (which aren't memoized) or to the edit form, which only exists while this item
   // isn't re-rendering: typing re-renders just the form, and saving or cancelling
   // unmounts it. So a stable identity would never skip a render (measured).
-  const startEditing = () => setIsEditing(true);
+  const startEditing = () => {
+    setRemoveError(null);
+    setIsEditing(true);
+  };
 
   const stopEditing = () => {
     restoreFocus.current = true;
     setIsEditing(false);
   };
 
-  const handleSave = (draft: BookDraft) => {
-    if (!isUnchanged(book, draft)) onUpdate({ ...draft, id: book.id });
+  // If the server rejects the change, the promise rejects: BookForm shows the
+  // error and keeps the form open with the user's edits.
+  const handleSave = async (draft: BookDraft) => {
+    if (!isUnchanged(book, draft)) await onUpdate({ ...draft, id: book.id });
     stopEditing();
   };
 
-  const handleRemove = () => onRemove(book);
+  const handleRemove = async () => {
+    if (isRemoving) return;
+    setIsRemoving(true);
+    setRemoveError(null);
+    try {
+      await onRemove(book); // on success this item unmounts
+    } catch (error) {
+      setRemoveError(getErrorMessage(error));
+      setIsRemoving(false);
+    }
+  };
 
   if (isEditing) {
     return (
@@ -100,12 +112,18 @@ export const BookItem = memo(function BookItem({
             type="button"
             className="button button-danger"
             aria-label={`Remove ${book.title}`}
+            aria-disabled={isRemoving || undefined}
             onClick={handleRemove}
           >
-            Remove
+            {isRemoving ? 'Removing…' : 'Remove'}
           </button>
         </div>
       </article>
+      {removeError && (
+        <p role="alert" className="form-error item-error">
+          {removeError}
+        </p>
+      )}
     </li>
   );
 });

@@ -1,28 +1,72 @@
-import { useMemo, useReducer } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
+import { getErrorMessage } from '../api/books';
+import type { BooksApi } from '../api/books';
 import { booksReducer } from '../state/booksReducer';
 import type { Book, BookDraft } from '../types';
-import { createId } from '../utils/createId';
+
+export type LoadStatus = 'loading' | 'ready' | 'error';
 
 /**
- * Holds the list of books. The returned action functions are created once and
- * never change identity, so components receiving them as props can stay memoized.
+ * Loads the books with GET /books and keeps the list in sync with the server.
+ *
+ * Changes are pessimistic: the list only changes after the server confirms,
+ * so it never shows data the server doesn't have. Failed actions reject, and
+ * the component that started them shows the error.
+ *
+ * The returned action functions only change when `api` does, so components
+ * receiving them as props can stay memoized.
  */
-export function useBooks(initialBooks: Book[] = []) {
-  const [books, dispatch] = useReducer(booksReducer, initialBooks);
+export function useBooks(api: BooksApi) {
+  const [books, dispatch] = useReducer(booksReducer, []);
+  const [status, setStatus] = useState<LoadStatus>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadCount, setLoadCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setStatus('loading');
+    setLoadError(null);
+
+    api.list(controller.signal).then(
+      (loaded) => {
+        if (controller.signal.aborted) return;
+        dispatch({ type: 'loaded', books: loaded });
+        setStatus('ready');
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(getErrorMessage(error));
+        setStatus('error');
+      },
+    );
+
+    // Cancels the request on unmount (and on StrictMode's dev-only double run).
+    return () => controller.abort();
+  }, [api, loadCount]);
 
   const actions = useMemo(
     () => ({
-      addBook: (draft: BookDraft): Book => {
-        // The id is created here, not in the reducer, so the reducer stays pure.
-        const book: Book = { ...draft, id: createId() };
+      reload: () => setLoadCount((count) => count + 1),
+
+      addBook: async (draft: BookDraft): Promise<Book> => {
+        const book = await api.create(draft);
         dispatch({ type: 'added', book });
         return book;
       },
-      updateBook: (book: Book) => dispatch({ type: 'updated', book }),
-      removeBook: (id: string) => dispatch({ type: 'removed', id }),
+
+      updateBook: async (book: Book): Promise<Book> => {
+        const saved = await api.replace(book);
+        dispatch({ type: 'updated', book: saved });
+        return saved;
+      },
+
+      removeBook: async (id: number): Promise<void> => {
+        await api.remove(id);
+        dispatch({ type: 'removed', id });
+      },
     }),
-    [],
+    [api],
   );
 
-  return { books, ...actions };
+  return { books, status, loadError, ...actions };
 }

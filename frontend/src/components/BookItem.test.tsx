@@ -1,13 +1,17 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { findA11yViolations } from '../test/a11y';
 import { dune } from '../test/fixtures';
+import type { Book } from '../types';
 import { BookItem } from './BookItem';
 
-function renderItem() {
-  const onUpdate = vi.fn();
-  const onRemove = vi.fn();
+type Handler = (book: Book) => Promise<void>;
+
+function renderItem({
+  onUpdate = vi.fn<Handler>(async () => {}),
+  onRemove = vi.fn<Handler>(async () => {}),
+}: { onUpdate?: Handler; onRemove?: Handler } = {}) {
   const user = userEvent.setup();
   // Rendered inside a list under an h2, the way BookList renders it.
   const view = render(
@@ -66,8 +70,24 @@ describe('BookItem', () => {
       author: 'F. Herbert',
       rating: 3,
     });
+    await waitFor(() => expect(editButton()).toHaveFocus());
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(editButton()).toHaveFocus();
+  });
+
+  it('keeps the form open with the edits and shows the error when saving fails', async () => {
+    const { user } = renderItem({
+      onUpdate: async () => {
+        throw new Error('Could not reach the server.');
+      },
+    });
+
+    await user.click(editButton());
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), ' Messiah');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
+    expect(screen.getByRole('form', { name: 'Edit Dune' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Dune Messiah');
   });
 
   it('does not call onUpdate when nothing changed', async () => {
@@ -76,8 +96,8 @@ describe('BookItem', () => {
     await user.click(editButton());
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
+    await waitFor(() => expect(screen.queryByRole('form')).not.toBeInTheDocument());
     expect(onUpdate).not.toHaveBeenCalled();
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
   });
 
   it('does not save an invalid edit', async () => {
@@ -121,6 +141,36 @@ describe('BookItem', () => {
 
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onRemove).toHaveBeenCalledWith(dune);
+  });
+
+  it('shows "Removing…" and ignores repeat clicks while the removal is pending', async () => {
+    const onRemove = vi.fn<Handler>(() => new Promise<void>(() => {}));
+    const { user } = renderItem({ onRemove });
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dune' }));
+    const button = screen.getByRole('button', { name: 'Remove Dune' });
+    await user.click(button);
+
+    expect(button).toHaveTextContent('Removing…');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error and keeps the book when removing fails', async () => {
+    const { user } = renderItem({
+      onRemove: async () => {
+        throw new Error('This book no longer exists on the server.');
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dune' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This book no longer exists on the server.',
+    );
+    const button = screen.getByRole('button', { name: 'Remove Dune' });
+    expect(button).toHaveTextContent('Remove');
+    expect(button).not.toHaveAttribute('aria-disabled');
   });
 
   it('has no detectable accessibility violations in view and edit mode', async () => {

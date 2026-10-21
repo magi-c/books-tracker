@@ -177,6 +177,34 @@ p {
   content: '⚠ ' / '';
 }
 
+/* Errors from the server (save / remove failed) */
+.form-error {
+  color: var(--error);
+  font-weight: 600;
+  border-left: 4px solid var(--error);
+  padding: 0.35rem 0 0.35rem 0.75rem;
+}
+
+.item-error {
+  margin-top: 0.75rem;
+}
+
+.load-error {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.load-error p {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.button[aria-disabled='true'] {
+  cursor: progress;
+  opacity: 0.7;
+}
+
 /* Rating picker */
 .rating-options {
   display: flex;

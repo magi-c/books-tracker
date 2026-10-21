@@ -7,14 +7,16 @@
  * (exactly what BookItem uses), so it only goes up when BookList passes new props:
  * a changed book object or an unstable callback.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { FakeBooksApi } from './test/FakeBooksApi';
 import { dune, hobbit } from './test/fixtures';
+import type { Book } from './types';
 
-const renders = vi.hoisted(() => ({ list: 0, items: new Map<string, number>() }));
+const renders = vi.hoisted(() => ({ list: 0, items: new Map<number, number>() }));
 
 vi.mock('./components/BookList', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./components/BookList')>();
@@ -38,7 +40,17 @@ vi.mock('./components/BookItem', async (importOriginal) => {
   return { ...actual, BookItem: CountedBookItem };
 });
 
-const itemRenders = (id: string) => renders.items.get(id) ?? 0;
+const itemRenders = (id: number) => renders.items.get(id) ?? 0;
+
+/** Renders the app, waits for the books to load, then zeroes the counters. */
+async function renderLoaded(books: Book[]) {
+  const user = userEvent.setup();
+  render(<App api={new FakeBooksApi(books)} />);
+  await screen.findByRole('heading', { name: `Your books (${books.length})` });
+  renders.list = 0;
+  renders.items.clear();
+  return user;
+}
 
 describe('re-renders', () => {
   beforeEach(() => {
@@ -46,23 +58,29 @@ describe('re-renders', () => {
     renders.items.clear();
   });
 
+  it('loading renders the list once while loading and once with the books', async () => {
+    render(<App api={new FakeBooksApi([dune, hobbit])} />);
+    await screen.findByRole('heading', { name: 'Your books (2)' });
+
+    expect(renders.list).toBe(2);
+    expect(itemRenders(dune.id)).toBe(1);
+    expect(itemRenders(hobbit.id)).toBe(1);
+  });
+
   it('typing in the add form does not re-render the book list', async () => {
-    const user = userEvent.setup();
-    render(<App initialBooks={[dune]} />);
-    expect(renders.list).toBe(1);
+    const user = await renderLoaded([dune]);
 
     const addForm = within(screen.getByRole('form', { name: 'Add a book' }));
     await user.type(addForm.getByRole('textbox', { name: 'Title' }), 'Some long title');
     await user.type(addForm.getByRole('textbox', { name: 'Author' }), 'Someone');
     await user.click(addForm.getByRole('radio', { name: '3 stars' }));
 
-    expect(renders.list).toBe(1);
-    expect(itemRenders(dune.id)).toBe(1);
+    expect(renders.list).toBe(0);
+    expect(itemRenders(dune.id)).toBe(0);
   });
 
-  it('adding a book re-renders the list but not the existing books', async () => {
-    const user = userEvent.setup();
-    render(<App initialBooks={[dune]} />);
+  it('adding a book renders the list once and does not re-render existing books', async () => {
+    const user = await renderLoaded([dune]);
 
     const addForm = within(screen.getByRole('form', { name: 'Add a book' }));
     await user.type(addForm.getByRole('textbox', { name: 'Title' }), 'Emma');
@@ -70,33 +88,36 @@ describe('re-renders', () => {
     await user.click(addForm.getByRole('radio', { name: '4 stars' }));
     await user.click(addForm.getByRole('button', { name: 'Add book' }));
 
-    expect(screen.getByRole('heading', { name: 'Emma' })).toBeInTheDocument();
-    expect(renders.list).toBe(2);
-    expect(itemRenders(dune.id)).toBe(1);
+    expect(await screen.findByRole('heading', { name: 'Emma' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Added'));
+    expect(renders.list).toBe(1);
+    expect(itemRenders(dune.id)).toBe(0);
   });
 
   it('editing one book re-renders only that book', async () => {
-    const user = userEvent.setup();
-    render(<App initialBooks={[dune, hobbit]} />);
+    const user = await renderLoaded([dune, hobbit]);
 
     await user.click(screen.getByRole('button', { name: 'Edit The Hobbit' }));
     const editForm = within(screen.getByRole('form', { name: 'Edit The Hobbit' }));
     await user.type(editForm.getByRole('textbox', { name: 'Title' }), ' (reread)');
     await user.click(editForm.getByRole('button', { name: 'Save changes' }));
 
-    expect(screen.getByRole('heading', { name: 'The Hobbit (reread)' })).toBeInTheDocument();
-    expect(itemRenders(hobbit.id)).toBe(2);
-    expect(itemRenders(dune.id)).toBe(1);
+    expect(
+      await screen.findByRole('heading', { name: 'The Hobbit (reread)' }),
+    ).toBeInTheDocument();
+    expect(itemRenders(hobbit.id)).toBe(1);
+    expect(itemRenders(dune.id)).toBe(0);
   });
 
   it('removing a book does not re-render the remaining books', async () => {
-    const user = userEvent.setup();
-    render(<App initialBooks={[dune, hobbit]} />);
+    const user = await renderLoaded([dune, hobbit]);
 
     await user.click(screen.getByRole('button', { name: 'Remove Dune' }));
 
-    expect(screen.queryByRole('heading', { name: 'Dune' })).not.toBeInTheDocument();
-    expect(renders.list).toBe(2);
-    expect(itemRenders(hobbit.id)).toBe(1);
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Dune' })).not.toBeInTheDocument(),
+    );
+    expect(renders.list).toBe(1);
+    expect(itemRenders(hobbit.id)).toBe(0);
   });
 });

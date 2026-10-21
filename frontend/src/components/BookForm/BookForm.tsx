@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useId, useReducer, useRef } from 'react';
+import { memo, useCallback, useEffect, useId, useReducer, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
+import { getErrorMessage } from '../../api/books';
 import type { BookDraft, Rating } from '../../types';
 import { RatingField } from './RatingField';
 import { TextField } from './TextField';
@@ -19,7 +20,12 @@ export interface BookFormProps {
   labelledBy?: string;
   submitLabel: string;
   initialValues?: BookDraft;
-  onSubmit: (draft: BookDraft) => void;
+  /**
+   * Called with valid, trimmed values. May return a promise: while it is pending
+   * the form shows "Saving…", and if it rejects the error is shown and the
+   * entered values are kept.
+   */
+  onSubmit: (draft: BookDraft) => void | Promise<void>;
   /** When given, a Cancel button is shown and Escape cancels too. */
   onCancel?: () => void;
   /** Clear the fields and focus the title after a successful submit. */
@@ -47,6 +53,11 @@ export const BookForm = memo(function BookForm({
   );
   const { values, errors } = state;
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  // A ref as well as state, so a quick double click can't submit twice.
+  const submittingRef = useRef(false);
+
   const baseId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
   const authorRef = useRef<HTMLInputElement>(null);
@@ -65,8 +76,9 @@ export const BookForm = memo(function BookForm({
     dispatch({ type: 'changed', field, value });
   }, []);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submittingRef.current) return;
 
     const validationErrors = validate(values);
     const firstInvalid = FIELD_ORDER.find((field) => validationErrors[field]);
@@ -81,11 +93,22 @@ export const BookForm = memo(function BookForm({
       return;
     }
 
-    onSubmit({
-      title: values.title.trim(),
-      author: values.author.trim(),
-      rating: values.rating,
-    });
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setSubmitError(null);
+    try {
+      await onSubmit({
+        title: values.title.trim(),
+        author: values.author.trim(),
+        rating: values.rating,
+      });
+    } catch (error) {
+      setSubmitError(getErrorMessage(error));
+      return;
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
 
     if (resetOnSubmit) {
       dispatch({ type: 'reset', values: toFormValues() });
@@ -105,6 +128,7 @@ export const BookForm = memo(function BookForm({
       className="book-form"
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
+      aria-busy={isSubmitting || undefined}
       noValidate
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
@@ -139,9 +163,15 @@ export const BookForm = memo(function BookForm({
         onChange={handleRatingChange}
       />
 
+      {submitError && (
+        <p role="alert" className="form-error">
+          {submitError}
+        </p>
+      )}
+
       <div className="form-actions">
         <button type="submit" className="button button-primary">
-          {submitLabel}
+          {isSubmitting ? 'Saving…' : submitLabel}
         </button>
         {onCancel && (
           <button type="button" className="button button-secondary" onClick={onCancel}>
