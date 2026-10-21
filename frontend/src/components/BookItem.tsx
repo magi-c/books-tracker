@@ -1,0 +1,102 @@
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { Book, BookDraft } from '../types';
+import { BookForm } from './BookForm';
+import { RatingStars } from './RatingStars';
+
+export interface BookItemProps {
+  book: Book;
+  onUpdate: (book: Book) => void;
+  onRemove: (book: Book) => void;
+}
+
+function isUnchanged(book: Book, draft: BookDraft) {
+  return book.title === draft.title && book.author === draft.author && book.rating === draft.rating;
+}
+
+/**
+ * One book in the list. Memoized, so it re-renders only when its own book
+ * object changes; whether it is being edited is local state.
+ */
+export const BookItem = memo(function BookItem({ book, onUpdate, onRemove }: BookItemProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const titleId = useId();
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+
+  // After saving or cancelling, put focus back on the Edit button so keyboard
+  // and screen-reader users don't lose their place.
+  useEffect(() => {
+    if (!isEditing && restoreFocus.current) {
+      restoreFocus.current = false;
+      editButtonRef.current?.focus();
+    }
+  }, [isEditing]);
+
+  const startEditing = useCallback(() => setIsEditing(true), []);
+
+  const stopEditing = useCallback(() => {
+    restoreFocus.current = true;
+    setIsEditing(false);
+  }, []);
+
+  const handleSave = useCallback(
+    (draft: BookDraft) => {
+      if (!isUnchanged(book, draft)) onUpdate({ ...draft, id: book.id });
+      stopEditing();
+    },
+    [book, onUpdate, stopEditing],
+  );
+
+  const handleRemove = useCallback(() => onRemove(book), [book, onRemove]);
+
+  if (isEditing) {
+    return (
+      <li className="book-item is-editing">
+        <BookForm
+          label={`Edit ${book.title}`}
+          submitLabel="Save changes"
+          initialValues={book}
+          onSubmit={handleSave}
+          onCancel={stopEditing}
+          autoFocus
+        />
+      </li>
+    );
+  }
+
+  return (
+    <li className="book-item">
+      <article className="book" aria-labelledby={titleId}>
+        <div className="book-details">
+          <h3 id={titleId} className="book-title">
+            {book.title}
+          </h3>
+          <p className="book-author">
+            <span className="visually-hidden">Author: </span>
+            {book.author}
+          </p>
+          <RatingStars rating={book.rating} />
+        </div>
+        <div className="book-actions">
+          <button
+            ref={editButtonRef}
+            type="button"
+            className="button button-secondary"
+            aria-label={`Edit ${book.title}`}
+            onClick={startEditing}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            className="button button-danger"
+            aria-label={`Remove ${book.title}`}
+            onClick={handleRemove}
+          >
+            Remove
+          </button>
+        </div>
+      </article>
+    </li>
+  );
+});
