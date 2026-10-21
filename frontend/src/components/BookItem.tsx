@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { Book, BookDraft } from '../types';
-import { BookForm } from './BookForm';
-import { RatingStars } from './RatingStars';
+import { memo, useEffect, useId, useRef, useState } from "react";
+import type { Book, BookDraft } from "../types";
+import { BookForm } from "./BookForm";
+import { RatingStars } from "./RatingStars";
 
 export interface BookItemProps {
   book: Book;
@@ -10,14 +10,22 @@ export interface BookItemProps {
 }
 
 function isUnchanged(book: Book, draft: BookDraft) {
-  return book.title === draft.title && book.author === draft.author && book.rating === draft.rating;
+  return (
+    book.title === draft.title &&
+    book.author === draft.author &&
+    book.rating === draft.rating
+  );
 }
 
 /**
  * One book in the list. Memoized, so it re-renders only when its own book
  * object changes; whether it is being edited is local state.
  */
-export const BookItem = memo(function BookItem({ book, onUpdate, onRemove }: BookItemProps) {
+export const BookItem = memo(function BookItem({
+  book,
+  onUpdate,
+  onRemove,
+}: BookItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const titleId = useId();
   const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -32,22 +40,23 @@ export const BookItem = memo(function BookItem({ book, onUpdate, onRemove }: Boo
     }
   }, [isEditing]);
 
-  const startEditing = useCallback(() => setIsEditing(true), []);
+  // Plain functions on purpose, no useCallback. They go either to plain <button>s
+  // (which aren't memoized) or to the edit form, which only exists while this item
+  // isn't re-rendering: typing re-renders just the form, and saving or cancelling
+  // unmounts it. So a stable identity would never skip a render (measured).
+  const startEditing = () => setIsEditing(true);
 
-  const stopEditing = useCallback(() => {
+  const stopEditing = () => {
     restoreFocus.current = true;
     setIsEditing(false);
-  }, []);
+  };
 
-  const handleSave = useCallback(
-    (draft: BookDraft) => {
-      if (!isUnchanged(book, draft)) onUpdate({ ...draft, id: book.id });
-      stopEditing();
-    },
-    [book, onUpdate, stopEditing],
-  );
+  const handleSave = (draft: BookDraft) => {
+    if (!isUnchanged(book, draft)) onUpdate({ ...draft, id: book.id });
+    stopEditing();
+  };
 
-  const handleRemove = useCallback(() => onRemove(book), [book, onRemove]);
+  const handleRemove = () => onRemove(book);
 
   if (isEditing) {
     return (

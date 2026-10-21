@@ -13,8 +13,9 @@ export function App({ initialBooks }: AppProps) {
   // Text for the polite live region, so screen readers hear the result of each action.
   const [announcement, setAnnouncement] = useState('');
 
-  // All handlers are stable (they depend only on stable functions), so the
-  // memoized BookForm and BookList skip re-rendering when `announcement` changes.
+  // All handlers are stable (they depend only on stable functions). BookList passes
+  // them on to the memoized BookItems, so after an add, edit or remove only the
+  // affected book re-renders; the memoized BookForm skips the re-render too.
   const handleAdd = useCallback(
     (draft: BookDraft) => {
       addBook(draft);

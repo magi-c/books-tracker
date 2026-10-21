@@ -23,7 +23,7 @@ src/
       TextField.tsx           labelled text input + inline error (memoized)
       RatingField.tsx         1–5 star radio group (memoized)
       bookFormState.ts        form reducer and validation rules
-    BookList.tsx              card with the list (memoized)
+    BookList.tsx              card with the list (not memoized, see below)
     BookItem.tsx              one book: view / edit / remove (memoized)
     RatingStars.tsx           read-only rating
 ```
@@ -32,8 +32,10 @@ src/
 
 - Field values live inside `BookForm`, so typing never re-renders `App` or the list.
 - `TextField` and `RatingField` are memoized with stable `onChange` handlers, so typing in one field doesn't re-render the others.
-- `useBooks` returns action functions created once, and `App` wraps them in `useCallback`, so `BookForm`, `BookList` and `BookItem` (all `memo`) receive stable props.
+- `useBooks` returns action functions created once, and `App` wraps them in `useCallback`, so `BookForm` and `BookItem` (both `memo`) receive stable props.
+- `BookList` is not memoized on purpose: `App` only re-renders when the books change, so `memo` would never skip a render there (measured: identical render counts with and without it).
 - The reducer keeps untouched book objects by reference, so editing or removing one book doesn't re-render the others. Edit mode is local state in `BookItem`.
+- The handlers inside `BookItem` are plain functions, not `useCallback`: they go to plain buttons or to the edit form, which never re-renders because of `BookItem`, so a stable identity would skip nothing (measured: identical render counts).
 
 `src/App.rerenders.test.tsx` checks these guarantees and fails if a callback becomes unstable.
 

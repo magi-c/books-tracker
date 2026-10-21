@@ -1,10 +1,11 @@
 /**
  * Checks that the component split actually prevents unnecessary re-renders.
  *
- * BookList and BookItem are wrapped in render counters. The counters are
- * memoized with React's default shallow prop comparison (exactly what the real
- * components use), so a counter only goes up when the parent passes new props:
- * a new `books` array, a changed book object, or an unstable callback.
+ * BookList and BookItem are wrapped in render counters. The BookList counter is a
+ * plain component, like BookList itself, so it counts every time App renders it.
+ * The BookItem counter is memoized with React's default shallow prop comparison
+ * (exactly what BookItem uses), so it only goes up when BookList passes new props:
+ * a changed book object or an unstable callback.
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,13 +18,11 @@ const renders = vi.hoisted(() => ({ list: 0, items: new Map<string, number>() })
 
 vi.mock('./components/BookList', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./components/BookList')>();
-  const { createElement, memo } = await import('react');
-  const CountedBookList = memo(function CountedBookList(
-    props: ComponentProps<typeof actual.BookList>,
-  ) {
+  const { createElement } = await import('react');
+  function CountedBookList(props: ComponentProps<typeof actual.BookList>) {
     renders.list += 1;
     return createElement(actual.BookList, props);
-  });
+  }
   return { ...actual, BookList: CountedBookList };
 });
 

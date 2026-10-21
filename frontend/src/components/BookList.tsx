@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useRef } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import type { Book } from '../types';
 import { BookItem } from './BookItem';
 
@@ -9,10 +9,13 @@ export interface BookListProps {
 }
 
 /**
- * Card with the list of books. Memoized, so typing in the add form (whose
- * state is local to the form) never re-renders it.
+ * Card with the list of books.
+ *
+ * Deliberately not wrapped in `memo`: it only re-renders when App does, and App
+ * only re-renders when `books` changes, so `memo` would never skip a render.
+ * Typing in the forms doesn't reach it, because form state stays inside BookForm.
  */
-export const BookList = memo(function BookList({ books, onUpdate, onRemove }: BookListProps) {
+export function BookList({ books, onUpdate, onRemove }: BookListProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -43,4 +46,4 @@ export const BookList = memo(function BookList({ books, onUpdate, onRemove }: Bo
       )}
     </section>
   );
-});
+}
