@@ -12,3 +12,14 @@ export interface Book {
 
 /** Book data entered in the form, before it gets an id. */
 export type BookDraft = Omit<Book, 'id'>;
+
+export interface User {
+  id: number;
+  email: string;
+}
+
+/** What the login and register forms send. */
+export interface Credentials {
+  email: string;
+  password: string;
+}

@@ -7,28 +7,29 @@ type Method = keyof BooksApi;
 /**
  * In-memory stand-in for the FastAPI backend, with the same behaviour:
  * ids are assigned by the "server", unknown ids give a 404, and `failNext`
- * makes the next call to a method fail like a server error would.
+ * makes the next call to a method fail like a server error would (pass status
+ * 401 to act like an expired session).
  */
 export class FakeBooksApi implements BooksApi {
   /** What the "server" currently stores. */
   books: Book[];
   private nextId: number;
-  private failures = new Map<Method, string>();
+  private failures = new Map<Method, ApiError>();
 
   constructor(initialBooks: Book[] = []) {
     this.books = initialBooks.map((book) => ({ ...book }));
     this.nextId = Math.max(0, ...initialBooks.map((book) => book.id)) + 1;
   }
 
-  failNext(method: Method, message = 'The server is having a bad day.') {
-    this.failures.set(method, message);
+  failNext(method: Method, message = 'The server is having a bad day.', status = 500) {
+    this.failures.set(method, new ApiError(message, status));
   }
 
   private throwIfFailing(method: Method) {
-    const message = this.failures.get(method);
-    if (message === undefined) return;
+    const failure = this.failures.get(method);
+    if (failure === undefined) return;
     this.failures.delete(method);
-    throw new ApiError(message, 500);
+    throw failure;
   }
 
   async list(): Promise<Book[]> {

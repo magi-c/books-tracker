@@ -1,19 +1,25 @@
 import { useCallback, useState } from 'react';
 import { createBooksApi } from './api/books';
 import type { BooksApi } from './api/books';
+import { AccountMenu } from './components/AccountMenu';
+import { AppHeader } from './components/AppHeader';
 import { BookForm } from './components/BookForm';
 import { BookList } from './components/BookList';
 import { useBooks } from './hooks/useBooks';
-import type { Book, BookDraft } from './types';
+import type { Book, BookDraft, User } from './types';
 
 const defaultApi = createBooksApi();
 
 export interface AppProps {
   /** The backend client. Tests pass an in-memory fake. */
   api?: BooksApi;
+  /** The logged-in user; with `onLogout`, shows the account and a Log out button. */
+  user?: User;
+  onLogout?: () => Promise<void>;
 }
 
-export function App({ api = defaultApi }: AppProps) {
+/** The books screen of the logged-in user (Root decides when to show it). */
+export function App({ api = defaultApi, user, onLogout }: AppProps) {
   const { books, status, loadError, reload, addBook, updateBook, removeBook } = useBooks(api);
   // Text for the polite live region, so screen readers hear the result of each action.
   const [announcement, setAnnouncement] = useState('');
@@ -49,10 +55,7 @@ export function App({ api = defaultApi }: AppProps) {
 
   return (
     <>
-      <header className="app-header">
-        <h1>Books tracker</h1>
-        <p>Keep track of the books you have read and how you rated them.</p>
-      </header>
+      <AppHeader>{user && onLogout && <AccountMenu user={user} onLogout={onLogout} />}</AppHeader>
 
       <main className="layout">
         <section className="card" aria-labelledby="add-book-heading">

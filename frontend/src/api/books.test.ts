@@ -11,7 +11,9 @@ function json(body: unknown, status = 200) {
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
-    if (response instanceof Error) throw response;
+    // Check for Response rather than Error: jsdom's DOMException (used for the abort
+    // test) doesn't pass `instanceof Error`, so it would be returned instead of thrown.
+    if (!(response instanceof Response)) throw response;
     return response;
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -40,7 +42,11 @@ describe('createBooksApi', () => {
     const signal = new AbortController().signal;
 
     expect(await api.list(signal)).toEqual([dune]);
-    expect(fetchMock).toHaveBeenCalledWith('/api/books', { signal, headers: undefined });
+    expect(fetchMock).toHaveBeenCalledWith('/api/books', {
+      signal,
+      headers: undefined,
+      credentials: 'include',
+    });
   });
 
   it('creates a book with POST /books and a JSON body', async () => {
@@ -51,6 +57,7 @@ describe('createBooksApi', () => {
       method: 'POST',
       body: JSON.stringify(draft),
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
     });
   });
 
@@ -62,6 +69,7 @@ describe('createBooksApi', () => {
       method: 'PUT',
       body: JSON.stringify(draft),
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
     });
   });
 
@@ -72,6 +80,7 @@ describe('createBooksApi', () => {
     expect(fetchMock).toHaveBeenCalledWith(`/api/books/${id}`, {
       method: 'DELETE',
       headers: undefined,
+      credentials: 'include',
     });
   });
 

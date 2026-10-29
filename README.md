@@ -1,6 +1,8 @@
 # books-tracker
 CRUD app to try FastApi in real project. React + FastApi
 
+Each user logs in to their own account (HttpOnly session cookie) and keeps their own list of books.
+
 ## Running it
 
 Two terminals:

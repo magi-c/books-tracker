@@ -1,6 +1,7 @@
 # Books tracker – frontend
 
-React 19 + TypeScript + Vite. Add books (title, author, rating 1–5), edit every field, and remove them.
+React 19 + TypeScript + Vite. Log in or create an account, then add books (title, author,
+rating 1–5), edit every field, and remove them. Each account has its own list.
 The books are stored by the FastAPI backend in `../backend`; start it first (see its README).
 
 ```bash
@@ -15,8 +16,11 @@ npm run build      # type-check (app + tests) and build
 
 ```
 src/
-  App.tsx                     page layout, live region for announcements
-  api/books.ts                fetch client for the backend + readable error messages
+  Root.tsx                    checks the session, shows the login form or the books
+  App.tsx                     books screen layout, live region for announcements
+  api/http.ts                 shared fetch wrapper (sends the cookie) + readable errors
+  api/books.ts                client for /books
+  api/auth.ts                 client for /auth, and the session-expiry wrapper
   hooks/useBooks.ts           loads with GET /books, syncs changes with the server
   state/booksReducer.ts       pure add / update / remove reducer
   components/
@@ -25,11 +29,26 @@ src/
       TextField.tsx           labelled text input + inline error (memoized)
       RatingField.tsx         1–5 star radio group (memoized)
       bookFormState.ts        form reducer and validation rules
+    AuthForm.tsx              log in / create account form
+    AppHeader.tsx             page header with the h1
+    AccountMenu.tsx           "Logged in as …" and Log out
     BookList.tsx              card with the list (not memoized, see below)
     BookItem.tsx              one book: view / edit / remove (memoized)
     RatingStars.tsx           read-only rating
-  test/FakeBooksApi.ts        in-memory backend used by the tests
+  test/FakeBooksApi.ts        in-memory /books used by the tests
+  test/FakeAuthApi.ts         in-memory /auth used by the tests
 ```
+
+## Logging in
+
+- The session is an **HttpOnly cookie** set by the backend. The frontend never sees or
+  stores a token; `fetch` sends the cookie with `credentials: 'include'`.
+- On start, `Root` calls `GET /auth/me`: a user means show the books, a 401 means show
+  the login form.
+- If any books request gets a 401 later (the session expired, or you logged out in
+  another tab), `withSessionExpiry` switches back to the login form with a notice.
+- The books screen is keyed by user id, so nothing from one account's list is shown
+  after logging in as someone else.
 
 ## Talking to the backend
 

@@ -3,8 +3,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-DUNE = {"title": "Dune", "author": "Frank Herbert", "rating": 5}
-HOBBIT = {"title": "The Hobbit", "author": "J. R. R. Tolkien", "rating": 4}
+from .helpers import DUNE, HOBBIT
+
+# `client` is logged in (see conftest.py). Logins and keeping users' books apart are
+# tested in test_auth.py and test_ownership.py.
 
 
 def create(client: TestClient, book: dict[str, Any]) -> dict[str, Any]:
@@ -204,3 +206,5 @@ def test_cors_allows_the_vite_dev_server(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    # Needed for the browser to send the session cookie on cross-origin requests.
+    assert response.headers["access-control-allow-credentials"] == "true"
