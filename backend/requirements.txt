@@ -1,2 +1,3 @@
 fastapi[standard]>=0.115
 sqlmodel>=0.0.22
+pwdlib[argon2]>=0.2
